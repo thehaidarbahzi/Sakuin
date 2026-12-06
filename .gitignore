@@ -1,8 +1,8 @@
 .env
-local.properties
-.gradle/
-build/
-app/build/
-.kotlin/
-.idea/
+apps/frontend/local.properties
+apps/frontend/.gradle/
+apps/frontend/build/
+apps/frontend/.kotlin/
+apps/frontend/.idea/
+
 *.iml
