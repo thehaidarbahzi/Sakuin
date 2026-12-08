@@ -153,9 +153,18 @@ fun ProfileScreen(
             ProfileSettingCard(
                 icon = Icons.Outlined.CloudUpload,
                 title = "Sinkronisasi Data",
-                actionText = when (syncState) { SyncState.SYNCED -> "Tersinkron"; SyncState.SYNCING -> "Memproses"; SyncState.OFFLINE -> "Offline"; SyncState.ERROR -> "Tertunda" },
-                description = "Perubahan tersimpan di perangkat dan dikirim ke server saat koneksi tersedia.",
-                footer = "$pendingChanges perubahan menunggu sinkronisasi",
+                actionText = when (syncState) {
+                    SyncState.SYNCED -> "Tersinkron"
+                    SyncState.SYNCING -> "Menyinkronkan..."
+                    SyncState.OFFLINE -> "Mode Offline"
+                    SyncState.ERROR -> "Tertunda"
+                },
+                description = "Otomatis ke cloud saat online. Saat offline, perubahan disimpan di perangkat.",
+                footer = if (pendingChanges > 0) {
+                    "$pendingChanges perubahan menunggu sinkronisasi"
+                } else {
+                    "Sinkronisasi otomatis aktif"
+                },
                 iconColor = Color(0xFF6790D0),
                 iconBackground = ProfilePaleGreen,
                 actionColor = Color(0xFF6790D0),
@@ -168,9 +177,13 @@ fun ProfileScreen(
             // Backup Data
             ProfileSettingCard(
                 icon = Icons.Outlined.CloudUpload,
-                title = "Data Offline",
-                actionText = "Lihat",
-                description = "$pendingChanges perubahan menunggu untuk dikirim ke server.",
+                title = "Backup Data",
+                actionText = "Cadangkan",
+                description = if (pendingChanges > 0) {
+                    "$pendingChanges perubahan menunggu sinkronisasi"
+                } else {
+                    "Semua perubahan tersinkron ke cloud"
+                },
                 iconColor = ProfileGreen,
                 iconBackground = ProfilePaleGreen,
                 actionColor = ProfileGreen,
@@ -183,12 +196,12 @@ fun ProfileScreen(
             // Restore Data
             ProfileSettingCard(
                 icon = Icons.Outlined.CloudDownload,
-                title = "Pemulihan Lokal",
-                actionText = "Buka",
-                description = "Transaksi dari cache lokal tersedia kembali saat aplikasi dibuka.",
+                title = "Restore Data",
+                actionText = "Pulihkan",
+                description = "Restore akan mengganti data perangkat.",
                 iconColor = ProfileOrange,
                 iconBackground = ProfilePaleOrange,
-                actionColor = ExpenseRed,
+                actionColor = ProfileOrange,
                 actionBackground = ProfilePaleOrange,
                 onActionClick = onRestoreClick
             )
@@ -214,7 +227,7 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Data lokal tersimpan di SQLite. Sinkronisasi otomatis berjalan saat koneksi tersedia.",
+                text = "Saat koneksi kembali, data otomatis tersinkron. Backup dan restore memerlukan internet.",
                 fontSize = 14.sp,
                 color = ProfileMuted,
                 textAlign = TextAlign.Center,
