@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 fun AppNavigation() {
     val context = LocalContext.current
     val sessionManager = remember(context) { SessionManager(context) }
-    val authRepository = remember { AuthRepository() }
+    val authRepository = remember(sessionManager) { AuthRepository(sessionManager = sessionManager) }
     val financeRepository = remember(sessionManager, context) { FinanceRepository(sessionManager, context) }
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -224,19 +224,30 @@ fun AppNavigation() {
             } else {
                 val catName = categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Lainnya"
                 val assetName = assets.firstOrNull { it.id == tx.assetId }?.name ?: "Tunai"
+                var deleteError by remember { mutableStateOf<String?>(null) }
                 TransactionDetailScreen(
                     transaction = tx,
                     categoryName = catName,
                     assetName = assetName,
+                    deleteError = deleteError,
                     onBackClick = { navController.popBackStack() },
                     onEditClick = { navController.navigate("transaction/edit/${tx.id}") },
                     onDeleteConfirm = {
+                        deleteError = null
                         scope.launch {
-                            financeRepository.deleteTransaction(tx.id).onSuccess {
-                                transactions = transactions.filterNot { it.id == tx.id }
-                                pendingChanges = financeRepository.pendingChangeCount()
-                                navController.popBackStack()
-                            }
+                            financeRepository.deleteTransaction(tx.id)
+                                .onSuccess {
+                                    transactions = transactions.filterNot { it.id == tx.id }
+                                    pendingChanges = financeRepository.pendingChangeCount()
+                                    navController.popBackStack()
+                                }
+                                .onFailure { error ->
+                                    deleteError = if (error.message.equals("insufficient balance", ignoreCase = true)) {
+                                        "Saldo tidak mencukupi untuk menghapus transaksi ini."
+                                    } else {
+                                        error.message ?: "Gagal menghapus transaksi."
+                                    }
+                                }
                         }
                     }
                 )

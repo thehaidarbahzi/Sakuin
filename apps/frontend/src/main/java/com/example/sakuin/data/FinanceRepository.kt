@@ -45,11 +45,14 @@ class FinanceRepository(
     )
     private val defaultAssets = listOf(AssetItem(1, "Tunai"), AssetItem(2, "Bank"), AssetItem(3, "E-Wallet"))
 
+    private fun isOfflineOnlyToken(token: String?): Boolean =
+        token.isNullOrBlank() || token == "offline-demo" || token == SessionManager.OFFLINE_LOCAL_TOKEN
+
     suspend fun loadDashboard(): FinanceDashboardData = withContext(Dispatchers.IO) {
         val session = sessionManager.getSession()
         val userId = session?.id ?: 0L
         val cached = localDb.transactions(userId)
-        if (session == null || session.token == "offline-demo" || !hasNetwork()) {
+        if (session == null || isOfflineOnlyToken(session.token) || !hasNetwork()) {
             return@withContext FinanceDashboardData(cached, defaultCategories, defaultAssets, SyncState.OFFLINE)
         }
 
@@ -75,8 +78,11 @@ class FinanceRepository(
         val userId = session?.id ?: 0L
         val localId = localDb.allocateLocalId(userId)
         val item = TransactionItem(localId, userId, categoryId, assetId, type, amountMinorUnits, title.trim(), dateIso, timeDisplay, description.trim(), isSynced = false)
+        if (computeWalletBalance(userId) + item.signedDelta() < 0L) {
+            return@withContext Result.failure(IllegalStateException("insufficient balance"))
+        }
         val payload = item.toApiJson()
-        if (session != null && session.token != "offline-demo" && hasNetwork()) {
+        if (session != null && !isOfflineOnlyToken(session.token) && hasNetwork()) {
             val result = sendJson("/transactions", "POST", session.token, payload)
             if (result.isSuccess) {
                 val server = result.getOrThrow()
@@ -95,9 +101,14 @@ class FinanceRepository(
 
     suspend fun updateTransaction(item: TransactionItem): Result<TransactionItem> = withContext(Dispatchers.IO) {
         val session = sessionManager.getSession() ?: return@withContext Result.failure(IllegalStateException("Sesi tidak ditemukan"))
+        val existing = localDb.transactions(session.id).firstOrNull { it.id == item.id }
+        val projectedBalance = computeWalletBalance(session.id) - (existing?.signedDelta() ?: 0L) + item.signedDelta()
+        if (projectedBalance < 0L) {
+            return@withContext Result.failure(IllegalStateException("insufficient balance"))
+        }
         val payload = item.toApiJson()
         val remoteId = item.serverId ?: localDb.serverId(session.id, item.id) ?: item.id.takeIf { it > 0 }
-        if (remoteId != null && session.token != "offline-demo" && hasNetwork()) {
+        if (remoteId != null && !isOfflineOnlyToken(session.token) && hasNetwork()) {
             val res = sendJson("/transactions/$remoteId", "PUT", session.token, payload)
             if (res.isSuccess) {
                 val saved = item.copy(serverId = remoteId, isSynced = true)
@@ -117,13 +128,16 @@ class FinanceRepository(
         val session = sessionManager.getSession() ?: return@withContext Result.failure(IllegalStateException("Sesi tidak ditemukan"))
         val cached = localDb.transactions(session.id).firstOrNull { it.id == id }
             ?: return@withContext Result.failure(IllegalStateException("Transaksi tidak ditemukan di perangkat"))
+        if (computeWalletBalance(session.id) - cached.signedDelta() < 0L) {
+            return@withContext Result.failure(IllegalStateException("insufficient balance"))
+        }
         val remoteId = cached.serverId ?: id.takeIf { it > 0 }
         if (remoteId == null) {
             localDb.queueDelete(session.id, id, JSONObject(), null)
             scheduleSync()
             return@withContext Result.success(Unit)
         }
-        if (session.token != "offline-demo" && hasNetwork()) {
+        if (!isOfflineOnlyToken(session.token) && hasNetwork()) {
             val deleted = sendDelete("/transactions/$remoteId", session.token)
             if (deleted.isSuccess) {
                 localDb.remove(session.id, id)
@@ -139,7 +153,7 @@ class FinanceRepository(
 
     suspend fun syncPending(): SyncState = withContext(Dispatchers.IO) {
         val session = sessionManager.getSession() ?: return@withContext SyncState.OFFLINE
-        if (session.token == "offline-demo" || !hasNetwork()) return@withContext SyncState.OFFLINE
+        if (isOfflineOnlyToken(session.token) || !hasNetwork()) return@withContext SyncState.OFFLINE
         syncPendingInternal(session.id, session.token)
     }
 
@@ -171,6 +185,14 @@ class FinanceRepository(
         transactions.forEach { if (it.type == TransactionType.INCOME) income = CurrencyUtils.addMinorUnits(income, it.amountMinorUnits) else expense = CurrencyUtils.addMinorUnits(expense, it.amountMinorUnits) }
         return MonthlySummary(CurrencyUtils.subtractMinorUnits(income, expense), income, expense)
     }
+
+    private fun computeWalletBalance(userId: Long): Long =
+        localDb.transactions(userId).fold(0L) { acc, tx ->
+            CurrencyUtils.addMinorUnits(acc, tx.signedDelta())
+        }
+
+    private fun TransactionItem.signedDelta(): Long =
+        if (type == TransactionType.INCOME) amountMinorUnits else -amountMinorUnits
 
     private fun TransactionItem.toApiJson() = JSONObject().apply {
         put("category_id", categoryId); put("asset_id", assetId); put("type", type.apiValue)

@@ -29,6 +29,7 @@ fun TransactionDetailScreen(
     transaction: TransactionItem,
     categoryName: String,
     assetName: String,
+    deleteError: String? = null,
     onBackClick: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteConfirm: () -> Unit
@@ -230,6 +231,15 @@ fun TransactionDetailScreen(
                     lineHeight = 22.sp
                 )
             }
+        }
+
+        if (deleteError != null) {
+            Text(
+                text = deleteError,
+                color = DangerRed,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+            )
         }
 
         // Bottom Edit & Hapus actions

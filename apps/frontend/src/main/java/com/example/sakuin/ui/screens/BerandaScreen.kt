@@ -55,20 +55,29 @@ fun BerandaScreen(
         transactions.filter { it.dateIso.startsWith(monthPrefix) }
     }
 
-    val summary = remember(monthTransactions) {
-        var income = 0L
-        var expense = 0L
+    val summary = remember(transactions, monthTransactions) {
+        var totalIncome = 0L
+        var totalExpense = 0L
+        for (tx in transactions) {
+            if (tx.type == TransactionType.INCOME) {
+                totalIncome = CurrencyUtils.addMinorUnits(totalIncome, tx.amountMinorUnits)
+            } else {
+                totalExpense = CurrencyUtils.addMinorUnits(totalExpense, tx.amountMinorUnits)
+            }
+        }
+        var monthIncome = 0L
+        var monthExpense = 0L
         for (tx in monthTransactions) {
             if (tx.type == TransactionType.INCOME) {
-                income = CurrencyUtils.addMinorUnits(income, tx.amountMinorUnits)
+                monthIncome = CurrencyUtils.addMinorUnits(monthIncome, tx.amountMinorUnits)
             } else {
-                expense = CurrencyUtils.addMinorUnits(expense, tx.amountMinorUnits)
+                monthExpense = CurrencyUtils.addMinorUnits(monthExpense, tx.amountMinorUnits)
             }
         }
         MonthlySummary(
-            totalBalanceMinor = CurrencyUtils.subtractMinorUnits(income, expense),
-            incomeMinor = income,
-            expenseMinor = expense
+            totalBalanceMinor = maxOf(0L, CurrencyUtils.subtractMinorUnits(totalIncome, totalExpense)),
+            incomeMinor = monthIncome,
+            expenseMinor = monthExpense
         )
     }
 
