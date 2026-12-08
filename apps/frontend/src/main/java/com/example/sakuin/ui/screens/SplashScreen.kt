@@ -7,11 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sakuin.R
@@ -40,19 +37,17 @@ fun SplashScreen(
             Image(
                 painter = painterResource(id = R.drawable.ic_sakuin_mascot),
                 contentDescription = "Logo Sakuin",
-                modifier = Modifier.size(112.dp)
+                modifier = Modifier.size(146.dp),
+                contentScale = ContentScale.Fit
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = PrimaryGreen)) { append("Saku") }
-                    withStyle(SpanStyle(color = AccentYellow)) { append("i") }
-                    withStyle(SpanStyle(color = PrimaryGreen)) { append("n") }
-                },
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Bold
+            Image(
+                painter = painterResource(id = R.drawable.ic_sakuin_logo_wordmark),
+                contentDescription = "Sakuin",
+                modifier = Modifier.height(38.dp),
+                contentScale = ContentScale.Fit
             )
 
             Spacer(modifier = Modifier.height(8.dp))
