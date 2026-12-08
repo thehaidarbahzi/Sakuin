@@ -4,12 +4,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 
 class AuthRepository(
-    private val baseUrl: String = ApiConfig.BASE_URL
+    private val baseUrl: String = ApiConfig.BASE_URL,
+    private val sessionManager: SessionManager? = null
 ) {
     suspend fun login(email: String, password: String): Result<UserSession> =
         withContext(Dispatchers.IO) {
@@ -17,7 +19,15 @@ class AuthRepository(
                 put("email", email.trim())
                 put("password", password)
             }
-            postAuth("/auth/login", payload)
+            val remote = postAuth("/auth/login", payload)
+            remote.onSuccess { session ->
+                sessionManager?.cacheAccount(session.id, session.username, session.email, password)
+                return@withContext remote
+            }
+            if (remote.exceptionOrNull() is IOException && sessionManager != null) {
+                sessionManager.verifyLocalAccount(email, password)?.let { return@withContext it }
+            }
+            remote
         }
 
     suspend fun register(username: String, email: String, password: String): Result<UserSession> =
@@ -27,7 +37,15 @@ class AuthRepository(
                 put("email", email.trim())
                 put("password", password)
             }
-            postAuth("/auth/register", payload)
+            val remote = postAuth("/auth/register", payload)
+            remote.onSuccess { session ->
+                sessionManager?.cacheAccount(session.id, session.username, session.email, password)
+                return@withContext remote
+            }
+            if (remote.exceptionOrNull() is IOException && sessionManager != null) {
+                return@withContext sessionManager.registerLocalAccount(username, email, password)
+            }
+            remote
         }
 
     private fun postAuth(path: String, payload: JSONObject): Result<UserSession> {
@@ -70,10 +88,17 @@ class AuthRepository(
                     ?: "Autentikasi gagal (HTTP $statusCode)"
                 Result.failure(IllegalStateException(errorMsg))
             }
+        } catch (e: IOException) {
+            Result.failure(
+                IOException(
+                    "Tidak dapat terhubung ke server (${e.localizedMessage ?: "network error"})",
+                    e
+                )
+            )
         } catch (e: Exception) {
             Result.failure(
                 IllegalStateException(
-                    "Tidak dapat terhubung ke server (${e.localizedMessage ?: "network error"})",
+                    "Terjadi kesalahan saat autentikasi (${e.localizedMessage ?: "error"})",
                     e
                 )
             )
